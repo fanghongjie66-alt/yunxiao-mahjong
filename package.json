@@ -1,0 +1,2 @@
+{"name":"yunxiao-mahjong","private":true,"type":"module",
+ "scripts":{"build":"node build-single.mjs","start":"node server/server.mjs"}}

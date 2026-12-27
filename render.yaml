@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: yunxiao-mahjong
+    runtime: node
+    plan: free
+    buildCommand: node build-single.mjs
+    startCommand: node server/server.mjs
