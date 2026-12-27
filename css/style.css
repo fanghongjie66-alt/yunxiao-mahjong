@@ -141,3 +141,67 @@ button:active{transform:scale(.96)}
   .center{min-width:138px;padding:6px 9px}
   .banner{font-size:44px}
 }
+
+/* ===== 手机横屏适配（不旋转网页本身，避免触控坐标错位） ===== */
+html,body{position:fixed;inset:0;width:100%;overscroll-behavior:none}
+#app{height:100dvh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.panel{touch-action:pan-y;-webkit-user-select:text;user-select:text}
+.hand{touch-action:none}
+.avatar{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:linear-gradient(145deg,#f6c945,#b8912a);color:#3a2a00;font-weight:900;font-size:14px;flex:0 0 auto}
+#rotateOverlay{display:none}
+@media(orientation:portrait) and (max-width:900px){
+  body:not(.portrait-ok) #rotateOverlay{display:flex;position:fixed;inset:0;z-index:200;background:radial-gradient(ellipse at 50% 40%,#177a5b,#083b2b 75%);flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center}
+  #rotateOverlay .phone{width:54px;height:96px;border:4px solid #ffd970;border-radius:12px;animation:rotphone 1.6s ease-in-out infinite}
+  @keyframes rotphone{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+  #rotateOverlay .rt{font-size:24px;font-weight:900;color:#ffd970;line-height:1.5}
+  #rotateOverlay .rs{font-size:14px;opacity:.9;line-height:1.7}
+  #rotateOverlay button{min-height:52px;padding:12px 26px;font-size:17px;font-weight:800;border-radius:14px;background:linear-gradient(180deg,#f6c945,#d99a12);color:#3a2a00}
+  #rotateOverlay button.alt{background:rgba(255,255,255,.16);color:#fff}
+  .rotatehint{display:none}
+  .hand .tile{width:min(57px,calc((100vw - 30px)/14.6))}
+  .tile.small{width:22px;height:31px}.tile.mini{width:16px;height:22px}
+  .pool-left{left:4%;width:72px}.pool-right{right:4%;width:72px}
+  .pool-top,.pool-bottom{width:62%}
+  .actbtn{min-height:50px;min-width:66px;font-size:17px}
+}
+/* 手机横屏：高度受限，按 dvh/vw 动态计算牌宽、间距、按钮与头像 */
+@media(orientation:landscape) and (max-height:540px){
+  :root{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+    --handW:min(60px,calc((100vw - var(--sal) - var(--sar) - 34px)/15.3),calc((100dvh - 168px)/1.4));
+    --smallW:clamp(19px,calc(100dvh/15),27px);--miniW:clamp(14px,calc(100dvh/20),20px)}
+  .topbar{padding:calc(3px + var(--sat)) calc(8px + var(--sar)) 3px calc(8px + var(--sal));gap:5px}
+  .topbar .title{font-size:15px;letter-spacing:1px}
+  .topbar .info{font-size:11.5px}
+  .topbar button{padding:5px 8px;font-size:12px;min-height:32px}
+  .topbar .hide-m{display:none}
+  .table{margin:3px calc(4px + var(--sar)) 3px calc(4px + var(--sal));border-width:4px;border-radius:16px}
+  .player .pinfo{font-size:11.5px;padding:2px 7px;gap:4px}
+  .avatar{width:20px;height:20px;font-size:11px}
+  .badge{font-size:10px}
+  .p-top{top:3px}.p-left{left:3px}.p-right{right:3px}.p-bottom{left:5px;bottom:3px}
+  .tile.small{width:var(--smallW);height:calc(var(--smallW)*1.4)}
+  .tile.mini{width:var(--miniW);height:calc(var(--miniW)*1.4)}
+  .p-left .backs,.p-right .backs{flex-direction:row;flex-wrap:wrap;width:calc(var(--miniW)*3.4);justify-content:center}
+  .melds{gap:3px}.meld{padding:1px}.meld .mlabel{font-size:9px}
+  .pool{gap:1.5px}
+  .pool-top{top:16%;width:min(460px,54%)}
+  .pool-bottom{bottom:13%;width:min(460px,54%)}
+  .pool-left{left:12.5%;width:calc(var(--smallW)*3.4)}
+  .pool-right{right:12.5%;width:calc(var(--smallW)*3.4)}
+  .center{min-width:132px;padding:5px 9px;gap:2px;border-radius:12px}
+  .die{width:22px;height:22px;font-size:14px;border-radius:5px}
+  .goldlabel{font-size:11.5px}.wallinfo{font-size:10.5px}
+  .banner{font-size:46px}
+  .handbar{padding:3px calc(8px + var(--sar)) calc(5px + var(--sab)) calc(8px + var(--sal))}
+  .actionrow{min-height:50px;margin-bottom:2px;gap:8px;justify-content:flex-end;flex-wrap:nowrap}
+  .status{font-size:13px;min-width:0;text-align:left}
+  .actbtn{min-height:50px;min-width:70px;padding:8px 16px;font-size:18px;border-radius:13px;flex:0 0 auto}
+  .hand{gap:2.5px;height:calc(var(--handW)*1.4 + 17px);padding-top:15px;margin-top:-12px}
+  .hand .tile{width:var(--handW)}
+  .hand .tile.selected{transform:translateY(-13px)}
+  .hand .tile.drawn{margin-left:10px}
+  .panel{padding:14px 18px;max-height:96dvh}
+  .panel h1{font-size:30px}
+  .menubtn{padding:11px;font-size:17px;margin:7px 0;min-height:50px}
+  .log{display:none}
+}

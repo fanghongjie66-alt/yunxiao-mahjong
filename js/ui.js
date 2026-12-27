@@ -78,7 +78,7 @@ function playerHTML(p, posCls) {
   const backs = p === 0 ? '' :
     `<div class="backs ${posCls === 'p-left' || posCls === 'p-right' ? 'vert' : ''}">${backHTML('mini').repeat(Math.min(pl.hand.length, 14))}</div>`;
   return `<div class="player ${posCls} ${turn ? 'turn' : ''}">
-    <div class="pinfo"><span>${NAMES[p]}·${seatWind(p)}</span>${p === game.dealer ? '<span class="badge">庄</span>' : ''}
+    <div class="pinfo"><span class="avatar">${NAMES[p].slice(-1)}</span><span>${NAMES[p]}·${seatWind(p)}</span>${p === game.dealer ? '<span class="badge">庄</span>' : ''}
     <span class="score">${game.scores[p] >= 0 ? '+' : ''}${game.scores[p]}分</span><span>${pl.hand.length}张</span></div>
     ${backs}<div class="melds">${meldsHTML(p)}</div></div>`;
 }
@@ -132,17 +132,17 @@ function render() {
   const handTiles = [...humanHand, ...(drawn ? [drawn] : [])];
   const diceHTML = game.dice.map(d => `<div class="die ${rolling ? 'rolling' : ''}">${rolling ? 1 + Math.floor(Math.random() * 6) : d}</div>`).join('');
   app.innerHTML = `
-  <div class="rotatehint">建议横屏游玩，牌面更大更清楚</div>
+  <div class="rotatehint">请将手机横过来体验云霄麻将</div>
   <div class="topbar">
     <span class="title">云霄麻将</span>
-    <span class="info">第${game.handNumber}局 · 庄家 ${NAMES[game.dealer]} · 难度 ${{ easy: '简单', normal: '普通', hard: '困难' }[settings.difficulty]}</span>
+    <span class="info">第${game.handNumber}局 · 庄家 ${NAMES[game.dealer]} · 剩余可摸 ${game.drawableCount()} 张 · 难度 ${{ easy: '简单', normal: '普通', hard: '困难' }[settings.difficulty]}</span>
     <button data-act="menu">主菜单</button>
-    <button data-act="rules">规则</button>
-    <button data-act="gallery">牌面图鉴</button>
+    <button class="hide-m" data-act="rules">规则</button>
+    <button class="hide-m" data-act="gallery">牌面图鉴</button>
     <button data-act="settings">设置</button>
-    <button data-act="stats">战绩</button>
+    <button class="hide-m" data-act="stats">战绩</button>
     <button data-act="sound" class="${settings.sound ? 'on' : ''}">音效${settings.sound ? '开' : '关'}</button>
-    <button data-act="selfcheck">自检</button>
+    <button class="hide-m" data-act="selfcheck">自检</button>
   </div>
   <div class="table">
     <div class="log">${game.log.slice(-6).map(l => `<div>${l.replace(/^[0-3]号位/, m => NAMES[+m[0]])}</div>`).join('')}</div>
@@ -456,6 +456,7 @@ function finishHand() {
 
 // ---------- 交互 ----------
 app.addEventListener('click', async e => {
+  if (Date.now() < suppressClickUntil) return;
   const tileEl = e.target.closest('[data-tile-id]');
   if (online.active && tileEl && tileEl.dataset.online) {
     const id = +tileEl.dataset.tileId;
@@ -487,6 +488,7 @@ app.addEventListener('click', async e => {
     case 'online-copy': navigator.clipboard && navigator.clipboard.writeText(online.code); toast('房间号已复制：' + online.code); break;
     case 'online-copy-link': navigator.clipboard && navigator.clipboard.writeText(location.origin + location.pathname + '?room=' + online.code); toast('邀请链接已复制'); break;
     case 'online-leave': onlineLeave(); break;
+    case 'online-discard': if (online.selected >= 0) { const id = online.selected; online.selected = -1; await onlinePost('/api/discard', { tileId: id }); } break;
     case 'online-hu': await onlinePost('/api/hu', {}); break;
     case 'online-angang': await onlinePost('/api/angang', { face: +btn.dataset.face }); break;
     case 'online-claim': await onlinePost('/api/claim', { action: btn.dataset.claim, chiIndex: +(btn.dataset.idx||0) }); break;
@@ -584,6 +586,65 @@ app.addEventListener('change', e => {
   if (set) { store.set('settings', settings); if (game) render(), showModal(settingsHTML()); }
 });
 
+
+// ---------- 手机横屏适配：竖屏提示 / 尝试锁定横屏 / 滑动选牌 / 防滚动缩放 ----------
+let suppressClickUntil = 0;
+function tryLandscape() {
+  // Android Chrome 等支持全屏+方向锁定；iOS/微信不支持时静默失败，靠竖屏提示手动旋转，绝不锁死游戏
+  try {
+    const el = document.documentElement;
+    const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}) : Promise.resolve();
+    Promise.resolve(p).then(() => {
+      try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch {}
+    });
+  } catch {}
+}
+try {
+  const ov = document.createElement('div');
+  ov.id = 'rotateOverlay';
+  ov.innerHTML = `<div class="phone"></div><div class="rt">请将手机横过来<br>体验云霄麻将</div>
+    <div class="rs">横屏牌面更大、操作更顺手。<br>如果系统不允许自动旋转，请手动把手机横过来。</div>
+    <button id="rotateGo">横屏进入游戏</button>
+    <button class="alt" id="rotateSkip">继续竖屏进入</button>`;
+  document.body.appendChild(ov);
+  const go = ov.querySelector ? ov.querySelector('#rotateGo') : null;
+  const skip = ov.querySelector ? ov.querySelector('#rotateSkip') : null;
+  if (go && go.addEventListener) go.addEventListener('click', () => { document.body.classList.add('portrait-ok'); tryLandscape(); });
+  if (skip && skip.addEventListener) skip.addEventListener('click', () => document.body.classList.add('portrait-ok'));
+} catch {}
+try { document.addEventListener('gesturestart', e => e.preventDefault()); } catch {}
+try { document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('.panel')) e.preventDefault(); }, { passive: false }); } catch {}
+// 手指滑动选牌：滑过哪张选哪张（只选不打），松手后的 click 被抑制，避免误出牌
+let swipeId = null, swipeMoved = false;
+function swipeSelect(id, isOnline) {
+  document.querySelectorAll('.hand [data-tile-id]').forEach(el =>
+    el.classList.toggle('selected', +el.dataset.tileId === id));
+  if (isOnline) online.selected = id;
+  else {
+    selectedId = id; suggestedId = -1;
+    const b = document.querySelector('[data-act="discard"]'); if (b) b.disabled = false;
+  }
+}
+app.addEventListener('pointerdown', e => {
+  const t = e.target.closest && e.target.closest('.hand [data-tile-id]');
+  swipeId = t ? +t.dataset.tileId : null; swipeMoved = false;
+});
+app.addEventListener('pointermove', e => {
+  if (swipeId === null || !e.isPrimary) return;
+  const el = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+  const t = el && el.closest ? el.closest('.hand [data-tile-id]') : null;
+  if (!t) return;
+  const id = +t.dataset.tileId;
+  if (id === swipeId) return;
+  const isOnline = !!t.dataset.online;
+  if (isOnline) { if (!(online.view && online.view.phase === 'discard' && online.view.current === online.seat)) return; }
+  else if (!(game && game.phase === 'discard' && game.current === 0 && humanWaiter?.kind === 'discard')) return;
+  swipeId = id; swipeMoved = true; sfx.click();
+  swipeSelect(id, isOnline);
+});
+app.addEventListener('pointerup', () => { if (swipeMoved) suppressClickUntil = Date.now() + 350; swipeId = null; swipeMoved = false; });
+app.addEventListener('pointercancel', () => { swipeId = null; swipeMoved = false; });
+
 renderMenu();
 
 // ---------- 真人联机（服务器权威，SSE实时推送） ----------
@@ -665,12 +726,17 @@ function renderOnline() {
     return;
   }
   const rel = p => (p - online.seat + 4) % 4;
-  const seatRow = p => {
-    const s = v.seats[p];
-    return `<div style="text-align:center;flex:1"><b>${seatName(p)}${p === v.dealer ? '（庄）' : ''}${p === v.current && v.phase !== 'handEnd' ? ' · 行动中' : ''}</b>
-      <div>${v.scores[p]}分 · 手牌${s.handCount}张</div>
-      <div>${s.melds.map(m => m.faces.map(f => tileHTML(f, { size: 'mini' })).join('')).join(' ')}</div>
-      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:2px">${s.discards.map(f => tileHTML(f, { size: 'mini' })).join('')}</div></div>`;
+  const posCls = ['p-bottom', 'p-right', 'p-top', 'p-left'];
+  const poolCls = ['pool-bottom', 'pool-right', 'pool-top', 'pool-left'];
+  const seatHTML = p => {
+    const s2 = v.seats[p], r = rel(p);
+    const backs = r === 0 ? '' : `<div class="backs ${r === 1 || r === 3 ? 'vert' : ''}">${backHTML('mini').repeat(Math.min(s2.handCount, 14))}</div>`;
+    const melds = s2.melds.map(m => `<div class="meld">${m.faces.map(f => tileHTML(f, { size: 'mini', gold: f === v.goldFace })).join('')}</div>`).join('');
+    return `<div class="player ${posCls[r]} ${p === v.current && v.phase !== 'handEnd' ? 'turn' : ''}">
+      <div class="pinfo"><span class="avatar">${seatName(p).slice(0, 1)}</span><span>${seatName(p)}</span>${p === v.dealer ? '<span class="badge">庄</span>' : ''}
+      <span class="score">${v.scores[p] >= 0 ? '+' : ''}${v.scores[p]}分</span><span>${s2.handCount}张</span>${v.players[p] && !v.players[p].connected ? '<span>断线</span>' : ''}</div>
+      ${backs}<div class="melds">${melds}</div></div>
+    <div class="pool ${poolCls[r]}">${s2.discards.map(f => tileHTML(f, { size: 'small', gold: f === v.goldFace })).join('')}</div>`;
   };
   const myTurn = v.phase === 'discard' && v.current === online.seat;
   let actions = '';
@@ -688,14 +754,18 @@ function renderOnline() {
   } else if (myTurn) {
     if (v.legal && v.legal.hu) actions += '<button class="actbtn hu" data-act="online-hu">自摸胡</button>';
     if (v.legal) v.legal.angang.forEach(f => actions += `<button class="actbtn" data-act="online-angang" data-face="${f}">暗杠${faceName(f)}</button>`);
-    actions += '<span>轮到你出牌：点选一张，再点一次打出</span>';
+    actions += `<span>轮到你出牌：点选或滑动选牌，再点一次打出</span><button class="actbtn" data-act="online-discard" ${online.selected < 0 ? 'disabled' : ''}>出牌</button>`;
   } else actions = `<span>等待 ${seatName(v.current)} 行动…</span>`;
   const hand = [...v.myHand].sort((a, b) => a.face - b.face || a.id - b.id);
   app.innerHTML = `
   <div class="topbar"><span class="title">云霄麻将 · 联机</span>
-    <span class="info">房间 ${v.code} · 第${v.handNumber}局 · 金牌 ${faceName(v.goldFace)} · 牌墙可摸 ${v.drawable} 张</span>
+    <span class="info">房间 ${v.code} · 第${v.handNumber}局 · 庄家 ${seatName(v.dealer)} · 剩余可摸 ${v.drawable} 张</span>
     <button data-act="online-leave">离开</button></div>
-  <div style="display:flex;gap:6px;padding:6px">${[0,1,2,3].map(p => seatRow(p)).join('')}</div>
+  <div class="table">${[0,1,2,3].map(p => seatHTML(p)).join('')}
+    <div class="center"><div class="row">${tileHTML(v.goldFace, { size: 'small', gold: true })}</div>
+      <div class="goldlabel">金牌：${faceName(v.goldFace)}（指示牌）</div>
+      <div class="wallinfo">牌墙可摸 ${v.drawable} 张</div></div>
+  </div>
   <div class="handbar"><div class="actionrow">${actions}</div>
     <div class="hand">${hand.map(t => tileHTML(t.face, { id: t.id, gold: t.face === v.goldFace,
       cls: t.id === online.selected ? 'selected' : '' }).replace('data-tile-id', 'data-online="1" data-tile-id')).join('')}</div>
